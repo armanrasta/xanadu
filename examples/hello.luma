@@ -1,0 +1,14 @@
+let x = 42
+show(x)
+
+let name = "Luma"
+show(name)
+
+let nums = [1, 2, 3, 4, 5]
+show(nums)
+
+fn add(a: Int, b: Int) -> Int {
+    a + b
+}
+
+show(add(10, 20))

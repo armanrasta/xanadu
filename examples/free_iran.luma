@@ -1,0 +1,5 @@
+let x = "Free"
+let s = " "
+let y = "Iran"
+
+show(x+s+y)
