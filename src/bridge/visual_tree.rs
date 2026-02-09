@@ -61,7 +61,7 @@ impl TreeBuilder {
     }
 
     /// List as a column of items
-    fn list_node(&self, items: &[Value]) -> ViewNode {
+    fn list_node(&mut self, items: &[Value]) -> ViewNode {
         // Check if it's a list of structs → table
         if !items.is_empty() && matches!(&items[0], Value::Struct { .. }) {
             return self.table_node(items);
@@ -79,7 +79,7 @@ impl TreeBuilder {
 
     /// Struct as a card with fields
     fn struct_node(
-        &self,
+        &mut self,
         name: &str,
         fields: &std::collections::HashMap<String, Value>,
     ) -> ViewNode {
@@ -122,7 +122,7 @@ impl TreeBuilder {
     }
 
     /// List of structs as a table
-    fn table_node(&self, items: &[Value]) -> ViewNode {
+    fn table_node(&mut self, items: &[Value]) -> ViewNode {
         // Get column names from first struct
         let columns: Vec<String> = if let Value::Struct { fields, .. } = &items[0] {
             let mut names: Vec<String> = fields.keys().cloned().collect();

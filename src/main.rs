@@ -19,7 +19,7 @@ fn main() {
                 eprintln!("{}: luma run <file.luma>", "Usage".yellow().bold());
             }
         }
-        Some("repl") | none => {
+        Some("repl") | None => {
             repl();
         }
         Some(file) if file.ends_with(".luma") => {
