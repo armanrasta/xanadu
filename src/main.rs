@@ -1,12 +1,15 @@
 use std::env;
 use std::fs;
 use colored::*;
+use lumac::parser;
 use rustyline::DefaultEditor;
 
 use lumac::lexer::Lexer;
 use lumac::parser::Parser;
 use lumac::interpreter::Interpreter;
 use lumac::renderer::TerminalRenderer;
+use lumac::compiler::Compiler;
+use lumac::vm::VM;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -17,6 +20,13 @@ fn main() {
                 run_file(file);
             } else {
                 eprintln!("{}: luma run <file.luma>", "Usage".yellow().bold());
+            }
+        }
+        Some("compile") | Some("build") | Some("vm") =>{
+            if let Some(file) = args.get(2) {
+                run_file_compiler(file);
+                } else {
+                eprintln!("{}: luma compile <file.luma>", "Usage".yellow().bold());
             }
         }
         Some("repl") | None => {
@@ -93,6 +103,63 @@ fn run_source(source: &str, interpreter: &mut Interpreter) {
         // Only show if there was no explicit show() or println()
     }
 }
+
+fn run_file_compiler(path: &str){
+    let source = match fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            TerminalRenderer::render_error("File Error", &format!("{}", e), 0, 0);
+            return;
+        }
+    };
+
+    let tokens = Lexer::new(&source).tokenize();
+
+    let ast = match Parser::new(tokens).parse() {
+        Ok(ast) => ast,
+        Err(e) => {
+            TerminalRenderer::render_error("Parse Error", &e.message, e.span.line, e.span.col);
+            return;
+        }
+    };
+
+    // 1. Compile AST -> Bytecode
+    let compiler = Compiler::new();
+    let function = match compiler.compile(&ast) {
+        Ok(func) => func,
+        Err(e) => {
+            TerminalRenderer::render_error("Compile Error", &e.message, e.line as usize, 0);
+            return;
+        }
+    };
+    // Optional: Print bytecode for debugging
+    // function.chunk.disassemble("Main");
+
+    println!("{}", "Running VM...".dimmed());
+
+    // 2. Run bytecode on VM
+    let mut vm = VM::new();
+    match vm.run(&function) {
+        Ok(_) => {
+            // Display VM Output
+            for item in vm.output {
+                match item {
+                    lumac::vm::VMOutput::Text(t) => println!("{}", t),
+                    lumac::vm::VMOutput::Visual(v) => {
+                        // Ideally we bridge this to TerminalRenderer
+                        // For now, let's just print the VM value representation
+                        // to prove it works
+                        println!("Visual Result: {}", v);
+                    }
+                }
+            }
+        }
+        Err(e) => {
+                TerminalRenderer::render_error("VM Error", &e.message, 0, 0);
+        }
+    }
+}
+
 
 fn repl() {
     println!();

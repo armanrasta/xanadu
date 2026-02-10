@@ -29,6 +29,7 @@ pub enum VMValue {
     },
     Function(FunctionObject),
     Iterator(Box<VMIterator>),
+    BuiltIn(String),
 }
 
 #[derive(Debug, Clone)]
@@ -59,8 +60,9 @@ impl std::fmt::Display for VMValue {
                 }
                 write!(f, "]")
             }
-            VMValue::Struct { name, fields } => write!(f, "{} {{...}}", name),
+            VMValue::Struct { name, .. } => write!(f, "{} {{...}}", name),
             VMValue::Function(func) => write!(f, "<fn {}>", func.name),
+            VMValue::BuiltIn(name) => write!(f, "<builtin {}>", name),
             _ => write!(f, "{:?}", self),
         }
     }
@@ -73,11 +75,18 @@ pub struct VMError {
 
 impl VM {
     pub fn new() -> Self {
-        VM {
+        let mut vm = VM {
             stack: Vec::with_capacity(256),
             globals: HashMap::new(),
             output: Vec::new(),
-        }
+        };
+        vm.define_builtins();
+        vm
+    }
+
+    fn define_builtins(&mut self) {
+        self.globals.insert("show".to_string(), VMValue::BuiltIn("show".to_string()));
+        self.globals.insert("println".to_string(), VMValue::BuiltIn("println".to_string()));
     }
 
     /// Run a compiled function
@@ -179,11 +188,14 @@ impl VM {
                     self.push(VMValue::Bool(!self.is_truthy(&v)));
                 }
 
+                // FIXED: Use peek() instead of pop().
+                // The compiler emits a Pop instruction after DefineGlobal.
+                // If we pop here, the stack is empty when the compiler's Pop runs -> Underflow.
                 OpCode::DefineGlobal => {
                     let idx = chunk.read_u16(ip);
                     ip += 2;
                     if let Constant::String(name) = &chunk.constants[idx as usize] {
-                        let val = self.pop()?;
+                        let val = self.peek(0)?.clone();
                         self.globals.insert(name.clone(), val);
                     }
                 }
@@ -213,6 +225,10 @@ impl VM {
                 OpCode::GetLocal => {
                     let slot = chunk.read_u16(ip) as usize;
                     ip += 2;
+                    // For the simplified recursion model, locals are relative to the start of the vector
+                    if slot >= self.stack.len() {
+                         return Err(self.error(&format!("Local index {} out of bounds (stack len {})", slot, self.stack.len())));
+                    }
                     let val = self.stack[slot].clone();
                     self.push(val);
                 }
@@ -251,8 +267,12 @@ impl VM {
                 OpCode::BuildList => {
                     let count = chunk.read_u16(ip) as usize;
                     ip += 2;
-                    let start = self.stack.len() - count;
-                    let items: Vec<VMValue> = self.stack.drain(start..).collect();
+                    let mut items = Vec::new();
+                    // Pop in reverse order
+                    for _ in 0..count {
+                        items.push(self.pop()?);
+                    }
+                    items.reverse();
                     self.push(VMValue::List(items));
                 }
 
@@ -269,6 +289,140 @@ impl VM {
                     let val = self.peek(0)?.clone();
                     self.push(val);
                 }
+
+                OpCode::Closure => {
+                    let idx = chunk.read_u16(ip);
+                    ip += 2;
+                    if let Constant::Function(func) = &chunk.constants[idx as usize] {
+                        self.push(VMValue::Function(func.clone()));
+                    }
+                }
+
+                OpCode::Call => {
+                    let arg_count = chunk.code[ip];
+                    ip += 1;
+                    
+                    // Peek at the function (it's below the args)
+                    let func_val = self.peek(arg_count as usize)?.clone();
+                    
+                    // Pop args
+                    let mut args = Vec::new();
+                    for _ in 0..arg_count {
+                        args.push(self.pop()?);
+                    }
+                    args.reverse();
+                    
+                    // Pop function
+                    self.pop()?; 
+
+                    // Execute Call
+                    match func_val {
+                        VMValue::BuiltIn(name) => {
+                            let res = self.call_builtin(&name, args)?;
+                            self.push(res);
+                        }
+                        VMValue::Function(func_obj) => {
+                            // FIXED: Use a sub-VM to handle stack frames simply
+                            let mut sub_vm = VM::new();
+                            sub_vm.globals = self.globals.clone();
+                            
+                            // Push args as locals 0, 1, 2...
+                            for arg in args {
+                                sub_vm.push(arg);
+                            }
+                            
+                            let res = sub_vm.run(&func_obj)?;
+                            self.output.extend(sub_vm.output);
+                            self.push(res);
+                        }
+                        _ => return Err(self.error("Not callable")),
+                    }
+                }
+
+                OpCode::BuildRange => {
+                    let inclusive = chunk.code[ip] == 1;
+                    ip += 1;
+                    let end_val = self.pop()?;
+                    let start_val = self.pop()?;
+                    
+                    match (start_val, end_val) {
+                        (VMValue::Int(start), VMValue::Int(end)) => {
+                            // Create an iterator object instead of building a massive list
+                            // This is crucial for performance (0..1000000 shouldn't allocate 1M ints)
+                            let iter = VMIterator::Range { 
+                                current: start, 
+                                end, 
+                                inclusive 
+                            };
+                            self.push(VMValue::Iterator(Box::new(iter)));
+                        }
+                        _ => return Err(self.error("Range requires Ints")),
+                    }
+                }
+
+                OpCode::GetIterator => {
+                    let val = self.pop()?;
+                    match val {
+                        VMValue::List(items) => {
+                            let iter = VMIterator::List { items, index: 0 };
+                            self.push(VMValue::Iterator(Box::new(iter)));
+                        }
+                        VMValue::Iterator(_) => {
+                            // Already an iterator
+                            self.push(val);
+                        }
+                        _ => return Err(self.error("Value is not iterable")),
+                    }
+                }
+
+                OpCode::IteratorNext => {
+                    let jump_offset = chunk.read_u16(ip);
+                    ip += 2;
+                    
+                    // Peek at iterator (don't pop, we need it for next loop)
+                    // In our loop structure, the iterator is at stack[top-1], loop var at top
+                    // Wait, let's look at compiler emission:
+                    // 1. GetIterator (pushes iterator)
+                    // 2. Loop start
+                    // 3. IteratorNext (peeks iterator, pushes value or jumps)
+                    
+                    let iter_idx = self.stack.len() - 2; // Iterator is below the loop var slot (which is nil initially)
+                    // Actually, look at compiler:
+                    // emit(OpCode::GetIterator);
+                    // add_local("__iter__");  <-- Iterator is at stack slot X
+                    // emit(OpCode::Nil); 
+                    // add_local(name);        <-- Loop var is at stack slot X+1
+                    
+                    // So the stack top is Loop Var. Below it is Iterator.
+                    let iter_val = &mut self.stack[iter_idx];
+                    
+                    if let VMValue::Iterator(iterator) = iter_val {
+                        match iterator.as_mut() {
+                            VMIterator::Range { current, end, inclusive } => {
+                                let done = if *inclusive { *current > *end } else { *current >= *end };
+                                if done {
+                                    ip += jump_offset as usize;
+                                } else {
+                                    let val = VMValue::Int(*current);
+                                    *current += 1;
+                                    self.push(val);
+                                }
+                            }
+                            VMIterator::List { items, index } => {
+                                if *index >= items.len() {
+                                    ip += jump_offset as usize;
+                                } else {
+                                    let val = items[*index].clone();
+                                    *index += 1;
+                                    self.push(val);
+                                }
+                            }
+                        }
+                    } else {
+                        return Err(self.error("Expected iterator on stack"));
+                    }
+                }
+
 
                 OpCode::Return => {
                     let result = if self.stack.is_empty() {
@@ -289,10 +443,29 @@ impl VM {
             }
         }
 
+        // Program finished
         if self.stack.is_empty() {
             Ok(VMValue::Nil)
         } else {
+            // Return top of stack if any
             Ok(self.pop()?)
+        }
+    }
+
+    fn call_builtin(&mut self, name: &str, args: Vec<VMValue>) -> Result<VMValue, VMError> {
+        match name {
+            "show" => {
+                if let Some(val) = args.first() {
+                    self.output.push(VMOutput::Visual(val.clone()));
+                }
+                Ok(VMValue::Nil)
+            }
+            "println" => {
+                let text = args.iter().map(|a| format!("{}", a)).collect::<Vec<_>>().join(" ");
+                self.output.push(VMOutput::Text(text));
+                Ok(VMValue::Nil)
+            }
+            _ => Err(self.error(&format!("Unknown builtin {}", name))),
         }
     }
 
@@ -312,7 +485,7 @@ impl VM {
         Ok(&self.stack[idx])
     }
 
-    // ── Arithmetic ──────────────────────────────────────────
+    // ── Arithmetic & Comparison ─────────────────────────────
 
     fn add(&self, a: VMValue, b: VMValue) -> Result<VMValue, VMError> {
         match (&a, &b) {
@@ -358,19 +531,6 @@ impl VM {
         }
     }
 
-    // ── Helpers ─────────────────────────────────────────────
-
-    fn is_truthy(&self, value: &VMValue) -> bool {
-        match value {
-            VMValue::Bool(b) => *b,
-            VMValue::Nil => false,
-            VMValue::Int(0) => false,
-            VMValue::Float(f) if *f == 0.0 => false,
-            VMValue::String(s) if s.is_empty() => false,
-            _ => true,
-        }
-    }
-
     fn values_equal(&self, a: &VMValue, b: &VMValue) -> bool {
         match (a, b) {
             (VMValue::Int(x), VMValue::Int(y)) => x == y,
@@ -389,6 +549,17 @@ impl VM {
             (VMValue::Int(x), VMValue::Float(y)) => Ok((*x as f64) < *y),
             (VMValue::Float(x), VMValue::Int(y)) => Ok(*x < *y as f64),
             _ => Err(self.error("Cannot compare these types")),
+        }
+    }
+
+    fn is_truthy(&self, value: &VMValue) -> bool {
+        match value {
+            VMValue::Bool(b) => *b,
+            VMValue::Nil => false,
+            VMValue::Int(0) => false,
+            VMValue::Float(f) if *f == 0.0 => false,
+            VMValue::String(s) if s.is_empty() => false,
+            _ => true,
         }
     }
 

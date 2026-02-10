@@ -1,0 +1,9 @@
+println("Starting benchmark...")
+
+var sum = 0
+for i in 0..1000000 {
+    sum += i
+}
+
+println("Sum is:")
+show(sum)
