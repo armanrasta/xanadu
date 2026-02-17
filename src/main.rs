@@ -1,43 +1,72 @@
 use std::env;
 use std::fs;
 use colored::*;
-use lumac::parser;
+use xanaduc::parser;
 use rustyline::DefaultEditor;
 
-use lumac::lexer::Lexer;
-use lumac::parser::Parser;
-use lumac::interpreter::Interpreter;
-use lumac::renderer::TerminalRenderer;
-use lumac::compiler::Compiler;
-use lumac::vm::VM;
+use xanaduc::lexer::Lexer;
+use xanaduc::parser::Parser;
+use xanaduc::interpreter::Interpreter;
+use xanaduc::renderer::TerminalRenderer;
+use xanaduc::compiler::Compiler;
+use xanaduc::vm::VM;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
+    let bin_name = "Xanadu";
+
+    let check_ext =|path: &str| -> bool {
+        if path.ends_with(".xa") || path.ends_with(".xac") {
+            true
+        } else {
+            eprintln!(
+                "{}: Invalid file extension '{}'. Only .xa or .xac allowed.", 
+                "Error".red().bold(), 
+                path
+            );
+            false        
+        }
+    };
 
     match args.get(1).map(|s| s.as_str()) {
         Some("run") => {
             if let Some(file) = args.get(2) {
-                run_file(file);
+                if !check_ext(file){ return; }
+                
+                if file.ends_with(".xac"){
+                    // todo!("Binary Runner");
+                    eprintln!("Binary execution not yet implemented yet :/");
+
+                }else {
+                    run_file(file);
+                }
+
             } else {
-                eprintln!("{}: luma run <file.luma>", "Usage".yellow().bold());
+                eprintln!("{}: xanadu run <file.xa>", "Usage".yellow().bold());
             }
         }
         Some("compile") | Some("build") | Some("vm") =>{
             if let Some(file) = args.get(2) {
-                run_file_compiler(file);
+                if file.ends_with(".xac"){
+                    // todo!("Binary Runner");
+                    eprintln!("Binary execution not yet implemented yet :/");
+
+                }else {
+                    run_file_compiler(file);
+                    }
                 } else {
-                eprintln!("{}: luma compile <file.luma>", "Usage".yellow().bold());
+                eprintln!("{}: {} compile <file.xa>", "Usage".yellow().bold(), bin_name);
             }
         }
         Some("repl") | None => {
             repl();
         }
-        Some(file) if file.ends_with(".luma") => {
+        Some(file) if file.ends_with(".xa") => {
             run_file(file);
         }
         Some(cmd) => {
             eprintln!("{}: Unknown command '{}'", "Error".red().bold(), cmd);
-            eprintln!("{}: luma [run <file> | repl]", "Usage".yellow().bold());
+            eprintln!("{}: xanadu [run <file> | repl]", "Usage".yellow().bold());
         }
     }
 }
@@ -60,7 +89,7 @@ fn run_source(source: &str, interpreter: &mut Interpreter) {
 
     // Check for lexer errors
     for tok in &tokens {
-        if let lumac::lexer::Token::Error(msg) = &tok.token {
+        if let xanaduc::lexer::Token::Error(msg) = &tok.token {
             TerminalRenderer::render_error(
                 "Syntax Error",
                 msg,
@@ -99,7 +128,7 @@ fn run_source(source: &str, interpreter: &mut Interpreter) {
     interpreter.output.clear();
 
     // If there's a final value and no explicit output, show it
-    if !matches!(result, lumac::interpreter::Value::Nil) {
+    if !matches!(result, xanaduc::interpreter::Value::Nil) {
         // Only show if there was no explicit show() or println()
     }
 }
@@ -144,8 +173,8 @@ fn run_file_compiler(path: &str){
             // Display VM Output
             for item in vm.output {
                 match item {
-                    lumac::vm::VMOutput::Text(t) => println!("{}", t),
-                    lumac::vm::VMOutput::Visual(v) => {
+                    xanaduc::vm::VMOutput::Text(t) => println!("{}", t),
+                    xanaduc::vm::VMOutput::Visual(v) => {
                         // Ideally we bridge this to TerminalRenderer
                         // For now, let's just print the VM value representation
                         // to prove it works
@@ -164,7 +193,7 @@ fn run_file_compiler(path: &str){
 fn repl() {
     println!();
     println!("  {}", "╭─────────────────────────────────╮".bright_blue());
-    println!("  {} {:<32}{}", "│".bright_blue(), " LUMA v0.1.0".white().bold(), "│".bright_blue());
+    println!("  {} {:<32}{}", "│".bright_blue(), " Xanadu v0.1.0".white().bold(), "│".bright_blue());
     println!("  {} {:<32}{}", "│".bright_blue(), " Visual Result Language".dimmed(), "│".bright_blue());
     println!("  {} {:<32}{}", "│".bright_blue(), " Type 'exit' to quit".dimmed(), "│".bright_blue());
     println!("  {}", "╰─────────────────────────────────╯".bright_blue());
@@ -174,7 +203,7 @@ fn repl() {
     let mut rl = DefaultEditor::new().expect("Failed to create editor");
 
     loop {
-        let prompt = format!("{} ", "luma ›".bright_blue().bold());
+        let prompt = format!("{} ", "xanadu ›".bright_blue().bold());
         
         match rl.readline(&prompt) {
             Ok(line) => {
@@ -197,7 +226,7 @@ fn repl() {
                 // Check for lex errors
                 let mut has_errors = false;
                 for tok in &tokens {
-                    if let lumac::lexer::Token::Error(msg) = &tok.token {
+                    if let xanaduc::lexer::Token::Error(msg) = &tok.token {
                         TerminalRenderer::render_error("Syntax Error", msg, tok.span.line, tok.span.col);
                         has_errors = true;
                     }
@@ -228,9 +257,9 @@ fn repl() {
 
                 // In REPL, always show the last result visually
                 // unless it's Nil or was already shown
-                if !matches!(result, lumac::interpreter::Value::Nil 
-                    | lumac::interpreter::Value::Function { .. }
-                    | lumac::interpreter::Value::BuiltIn(_)) 
+                if !matches!(result, xanaduc::interpreter::Value::Nil 
+                    | xanaduc::interpreter::Value::Function { .. }
+                    | xanaduc::interpreter::Value::BuiltIn(_)) 
                 {
                     TerminalRenderer::render_visual(&result);
                 }

@@ -9,8 +9,8 @@ fn next_view_id() -> ViewId {
     ViewId(NEXT_ID.fetch_add(1, Ordering::SeqCst))
 }
 
-/// Builds a ViewNode tree from a Luma Value
-/// This is what converts your Luma code into platform-independent UI
+/// Builds a ViewNode tree from a Xanadu Value
+/// This is what converts your Xanadu code into platform-independent UI
 pub struct TreeBuilder {
     callbacks: Vec<(CallbackId, Value)>,
 }
@@ -22,7 +22,7 @@ impl TreeBuilder {
         }
     }
 
-    /// Convert a Luma Value into a view tree
+    /// Convert a Xanadu Value into a view tree
     pub fn build(&mut self, value: &Value) -> ViewNode {
         match value {
             Value::Int(n) => self.text_node(&format!("{}", n)),

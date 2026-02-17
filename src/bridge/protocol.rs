@@ -1,4 +1,4 @@
-/// Messages from Luma Core → Platform Renderer
+/// Messages from Xanadu Core → Platform Renderer
 /// "Here's what to show on screen"
 #[derive(Debug, Clone)]
 pub enum RenderCommand {
@@ -52,7 +52,7 @@ pub enum RenderCommand {
     },
 }
 
-/// Messages from Platform Renderer → Luma Core
+/// Messages from Platform Renderer → Xanadu Core
 /// "Here's what the user did"
 #[derive(Debug, Clone)]
 pub enum PlatformEvent {

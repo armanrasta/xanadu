@@ -3,7 +3,7 @@ use crate::compiler::OpCode;
 use crate::renderer::TerminalRenderer;
 use std::collections::HashMap;
 
-/// The Luma Virtual Machine
+/// The Xanadu Virtual Machine
 pub struct VM {
     /// Value stack
     stack: Vec<VMValue>,

@@ -1,4 +1,4 @@
-/// Every node in the Luma AST
+/// Every node in the Xanadu AST
 #[derive(Debug, Clone)]
 pub enum Expr {
     // Literals

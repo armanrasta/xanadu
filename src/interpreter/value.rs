@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fmt;
 use crate::ast::{Param, Expr};
 
-/// Runtime value in Luma
+/// Runtime value in Xanadu
 #[derive(Debug, Clone)]
 pub enum Value {
     Int(i64),

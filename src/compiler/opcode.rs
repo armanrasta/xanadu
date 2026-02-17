@@ -1,4 +1,4 @@
-/// Every instruction the Luma VM can execute
+/// Every instruction the Xanadu VM can execute
 /// Each opcode is one byte. Operands follow.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[repr(u8)]
