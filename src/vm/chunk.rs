@@ -1,8 +1,9 @@
 use crate::compiler::OpCode;
 use std::fmt;
+use serde::{Serialize, Deserialize};
 
 /// A constant value stored in the chunk's constant pool
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Constant {
     Int(i64),
     Float(f64),
@@ -26,7 +27,7 @@ impl fmt::Display for Constant {
 }
 
 /// A compiled function
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FunctionObject {
     pub name: String,
     pub arity: u8,
@@ -46,7 +47,7 @@ impl FunctionObject {
 }
 
 /// A chunk of bytecode
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Chunk {
     /// Raw bytecode
     pub code: Vec<u8>,

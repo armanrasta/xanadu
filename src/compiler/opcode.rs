@@ -1,6 +1,8 @@
+use serde::{Serialize, Deserialize};
+
 /// Every instruction the Xanadu VM can execute
 /// Each opcode is one byte. Operands follow.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum OpCode {
     // ── Constants & Variables ────────────────────────────

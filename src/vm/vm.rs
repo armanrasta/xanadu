@@ -1,6 +1,5 @@
 use crate::vm::chunk::*;
 use crate::compiler::OpCode;
-use crate::renderer::TerminalRenderer;
 use std::collections::HashMap;
 
 /// The Xanadu Virtual Machine
@@ -571,6 +570,36 @@ impl VM {
             Constant::Bool(b) => VMValue::Bool(*b),
             Constant::Nil => VMValue::Nil,
             Constant::Function(f) => VMValue::Function(f.clone()),
+        }
+    }
+
+    pub fn vm_value_to_value(&self, vm_val: &VMValue) -> crate::interpreter::Value {
+        match vm_val {
+            VMValue::Int(n) => crate::interpreter::Value::Int(*n),
+            VMValue::Float(n) => crate::interpreter::Value::Float(*n),
+            VMValue::String(s) => crate::interpreter::Value::String(s.clone()),
+            VMValue::Bool(b) => crate::interpreter::Value::Bool(*b),
+            VMValue::Nil => crate::interpreter::Value::Nil,
+            VMValue::List(items) => {
+                crate::interpreter::Value::List(items.iter().map(|i| self.vm_value_to_value(i)).collect())
+            }
+            VMValue::Map(entries) => {
+                crate::interpreter::Value::Map(entries.iter().map(|(k, v)| (self.vm_value_to_value(k), self.vm_value_to_value(v))).collect())
+            }
+            VMValue::Struct { name, fields } => {
+                let mut new_fields = std::collections::HashMap::new();
+                for (k, v) in fields {
+                    new_fields.insert(k.clone(), self.vm_value_to_value(v));
+                }
+                crate::interpreter::Value::Struct { name: name.clone(), fields: new_fields }
+            }
+            VMValue::Function(f) => {
+                // This is a bit tricky as VMValue::Function uses FunctionObject but Value::Function uses AST
+                // For rendering purposes, we might just need the name
+                crate::interpreter::Value::BuiltIn(format!("<fn {}>", f.name))
+            }
+            VMValue::BuiltIn(name) => crate::interpreter::Value::BuiltIn(name.clone()),
+            VMValue::Iterator(_) => crate::interpreter::Value::BuiltIn("<iterator>".to_string()),
         }
     }
 
