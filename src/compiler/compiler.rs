@@ -18,8 +18,8 @@ pub struct Compiler {
 struct Local {
     name: String,
     depth: u32,
-    mutable: bool,
-    initialized: bool,
+    _mutable: bool,
+    _initialized: bool,
 }
 
 #[derive(Debug)]
@@ -190,7 +190,7 @@ impl Compiler {
                 // Evaluate iterable and get iterator
                 self.compile_expr(iterable)?;
                 self.emit(OpCode::GetIterator);
-                let iter_slot = self.locals.len();
+                let _iter_slot = self.locals.len();
                 self.add_local("__iter__".to_string(), false);
 
                 // Loop variable
@@ -576,8 +576,8 @@ impl Compiler {
         self.locals.push(Local {
             name,
             depth: self.scope_depth,
-            mutable,
-            initialized: true,
+            _mutable: mutable,
+            _initialized: true,
         });
     }
 

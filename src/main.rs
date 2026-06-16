@@ -1,15 +1,15 @@
 use std::env;
 use std::fs;
 use colored::*;
-use xanaduc::parser;
 use rustyline::DefaultEditor;
 
-use xanaduc::lexer::Lexer;
+use xanaduc::lexer::{Lexer, Token};
 use xanaduc::parser::Parser;
-use xanaduc::interpreter::Interpreter;
+use xanaduc::interpreter::{Interpreter, Value};
 use xanaduc::renderer::TerminalRenderer;
 use xanaduc::compiler::Compiler;
-use xanaduc::vm::VM;
+use xanaduc::vm::{VM, VMOutput, chunk::FunctionObject};
+use std::path::Path;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -34,9 +34,7 @@ fn main() {
                 if !check_ext(file){ return; }
                 
                 if file.ends_with(".xac"){
-                    // todo!("Binary Runner");
-                    eprintln!("Binary execution not yet implemented yet :/");
-
+                    run_binary(file);
                 }else {
                     run_file(file);
                 }
@@ -48,11 +46,10 @@ fn main() {
         Some("compile") | Some("build") | Some("vm") =>{
             if let Some(file) = args.get(2) {
                 if file.ends_with(".xac"){
-                    // todo!("Binary Runner");
-                    eprintln!("Binary execution not yet implemented yet :/");
-
+                    run_binary(file);
                 }else {
-                    run_file_compiler(file);
+                    let is_build = args.get(1).map(|s| s.as_str()) == Some("build");
+                    run_file_compiler(file, is_build);
                     }
                 } else {
                 eprintln!("{}: {} compile <file.xa>", "Usage".yellow().bold(), bin_name);
@@ -89,7 +86,7 @@ fn run_source(source: &str, interpreter: &mut Interpreter) {
 
     // Check for lexer errors
     for tok in &tokens {
-        if let xanaduc::lexer::Token::Error(msg) = &tok.token {
+        if let Token::Error(msg) = &tok.token {
             TerminalRenderer::render_error(
                 "Syntax Error",
                 msg,
@@ -128,12 +125,52 @@ fn run_source(source: &str, interpreter: &mut Interpreter) {
     interpreter.output.clear();
 
     // If there's a final value and no explicit output, show it
-    if !matches!(result, xanaduc::interpreter::Value::Nil) {
+    if !matches!(result, Value::Nil) {
         // Only show if there was no explicit show() or println()
     }
 }
 
-fn run_file_compiler(path: &str){
+fn run_binary(path: &str) {
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(e) => {
+            TerminalRenderer::render_error("File Error", &format!("{}", e), 0, 0);
+            return;
+        }
+    };
+
+    let function: FunctionObject = match bincode::deserialize(&bytes) {
+        Ok(f) => f,
+        Err(e) => {
+            TerminalRenderer::render_error("Binary Error", &format!("Failed to load {}: {}", path, e), 0, 0);
+            return;
+        }
+    };
+
+    let mut vm = VM::new();
+    match vm.run(&function) {
+        Ok(_) => {
+            render_vm_output(&vm);
+        }
+        Err(e) => {
+            TerminalRenderer::render_error("VM Error", &e.message, 0, 0);
+        }
+    }
+}
+
+fn render_vm_output(vm: &VM) {
+    for item in &vm.output {
+        match item {
+            VMOutput::Text(t) => println!("{}", t),
+            VMOutput::Visual(v) => {
+                let value = vm.vm_value_to_value(v);
+                TerminalRenderer::render_visual(&value);
+            }
+        }
+    }
+}
+
+fn run_file_compiler(path: &str, is_build: bool){
     let source = match fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
@@ -164,24 +201,22 @@ fn run_file_compiler(path: &str){
     // Optional: Print bytecode for debugging
     // function.chunk.disassemble("Main");
 
+    if is_build {
+        let path = Path::new(path);
+        let output_path = path.with_extension("xac");
+        let encoded: Vec<u8> = bincode::serialize(&function).expect("Failed to serialize");
+        fs::write(&output_path, encoded).expect("Failed to write binary file");
+        println!("{} Compiled to {}", "Success:".green().bold(), output_path.display());
+        return;
+    }
+
     println!("{}", "Running VM...".dimmed());
 
     // 2. Run bytecode on VM
     let mut vm = VM::new();
     match vm.run(&function) {
         Ok(_) => {
-            // Display VM Output
-            for item in vm.output {
-                match item {
-                    xanaduc::vm::VMOutput::Text(t) => println!("{}", t),
-                    xanaduc::vm::VMOutput::Visual(v) => {
-                        // Ideally we bridge this to TerminalRenderer
-                        // For now, let's just print the VM value representation
-                        // to prove it works
-                        println!("Visual Result: {}", v);
-                    }
-                }
-            }
+            render_vm_output(&vm);
         }
         Err(e) => {
                 TerminalRenderer::render_error("VM Error", &e.message, 0, 0);

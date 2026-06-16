@@ -36,6 +36,9 @@ impl Lexer {
                     }
                 }
                 None => {
+                    if self.is_at_end() {
+                        break;
+                    }
                     let ch = self.advance().unwrap();
                     tokens.push(self.make_spanned(
                         Token::Error(format!("Unexpected character: '{}'", ch)),
@@ -107,10 +110,12 @@ impl Lexer {
                         self.advance();
                     }
                     // Return next token instead
+                    self.skip_whitespace();
                     self.scan_token()
                 } else if self.match_char('*') {
                     // Block comment
                     self.scan_block_comment();
+                    self.skip_whitespace();
                     self.scan_token()
                 } else if self.match_char('=') {
                     Some(self.make_spanned(Token::SlashEq, start, self.pos))
