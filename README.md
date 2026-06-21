@@ -24,6 +24,18 @@
   </p>
 </div>
 
+## 📚 Documentation
+
+New to Xanadu? Check out the comprehensive documentation:
+
+1.  **[Introduction](docs/introduction.md)** - Philosophy and overview.
+2.  **[Getting Started](docs/getting-started.md)** - Installation and your first program.
+3.  **[Basic Syntax](docs/basics.md)** - Variables, types, and expressions.
+4.  **[Control Flow](docs/control-flow.md)** - If, Match, and Loops.
+5.  **[Functions & Pipelines](docs/functions.md)** - Logic and data flow.
+6.  **[Data Structures](docs/data-structures.md)** - Lists, Maps, and Structs.
+7.  **[Visual Output](docs/visual-output.md)** - Understanding the `show()` function.
+8.  **[CLI Reference](docs/cli.md)** - Compiler and VM usage.
 
 ## 🦅 Why Xanadu?
 
